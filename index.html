@@ -17,7 +17,7 @@
   <meta name="twitter:image" content="https://rain888-ai.github.io/model-a-model/assets/cover.png" />
   <title>模了个型 · MODEL A MODEL</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2385c946'/%3E%3Crect x='10' y='8' width='44' height='48' rx='11' fill='%23fffdf6' stroke='%2329401a' stroke-width='3.5'/%3E%3Cpath d='M32 16 C33.2 26 38 30.8 48 32 C38 33.2 33.2 38 32 48 C30.8 38 26 33.2 16 32 C26 30.8 30.8 26 32 16 Z' fill='%232563eb'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=2" />
+  <link rel="stylesheet" href="./style.css?v=3" />
 </head>
 <body>
   <!-- Inline UI Icon Sprite Sheet -->
@@ -60,6 +60,12 @@
     </symbol>
     <symbol id="ico-bolt" viewBox="0 0 24 24">
       <path fill="currentColor" d="M11 21h-1l1-7H7.5c-.58 0-.57-.32-.38-.66.19-.34.05-.08.07-.12C8.48 10.94 10.42 7.54 13 3h1l-1 7h3.5c.49 0 .56.33.47.51l-.07.15C12.96 17.55 11 21 11 21z"/>
+    </symbol>
+    <symbol id="ico-edit" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+    </symbol>
+    <symbol id="ico-x" viewBox="0 0 24 24">
+      <path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
     </symbol>
   </svg>
 
@@ -114,7 +120,7 @@
         <header class="top-nav">
           <div class="nick-pill">
             <span class="nick-at">@</span>
-            <input id="nickInput" type="text" maxlength="14" placeholder="输入你的 X 昵称" autocomplete="off" spellcheck="false" />
+            <input id="nickInput" type="text" maxlength="14" placeholder="输入玩家昵称" autocomplete="off" spellcheck="false" />
           </div>
           <div class="nav-actions">
             <button id="btnLang" class="icon-chip lang-chip" type="button" aria-label="切换语言">EN</button>
@@ -347,7 +353,7 @@
       </div>
 
       <!-- ================================================================ -->
-      <!-- MODAL 3: VICTORY / OOM DEFEAT RESULT + X SHARE                   -->
+      <!-- MODAL 3: VICTORY / OOM DEFEAT RESULT + CLAIM RANK + X SHARE      -->
       <!-- ================================================================ -->
       <div id="modal-result" class="modal-backdrop" hidden>
         <div class="modal-card modal-result-card">
@@ -384,43 +390,113 @@
             </div>
           </div>
 
+          <!-- Live Leaderboard Rank Bar (xiangni / swordfront Play-First Claim-Later) -->
+          <div id="resRankBar" class="res-rank-bar">
+            <span id="resRankText" class="res-rank-text">正在同步排行榜...</span>
+            <div class="res-rank-right">
+              <span id="resRankDelta" class="res-rank-delta" hidden></span>
+              <button id="btnResEditNick" class="btn-tiny-edit" type="button" hidden>
+                <svg class="ico-sm" style="width:12px;height:12px"><use href="#ico-edit"></use></svg>
+                <span id="txtResEditNick">改名</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Inline Player Name Capture into Leaderboard -->
+          <div id="resClaimRow" class="res-claim-row" hidden>
+            <span class="res-claim-at">@</span>
+            <input id="resClaimInput" class="res-claim-input" type="text" maxlength="14" placeholder="输入玩家名字，录入排行榜" autocomplete="off" spellcheck="false" />
+            <button id="btnResClaim" class="btn-claim-submit" type="button">确认上榜</button>
+          </div>
+
           <div class="modal-actions-col">
-            <button id="btnSharePoster" class="btn-primary-wooden" type="button">
-              <svg class="ico-md"><use href="#ico-share"></use></svg>
-              <span id="txtSharePoster">生成晒图战报 (发 X)</span>
-            </button>
-            <button id="btnCopyXText" class="btn-outline-ink" type="button">
-              <svg class="ico-sm"><use href="#ico-copy"></use></svg>
-              <span id="txtCopyX">复制 X 吐槽文案</span>
-            </button>
+            <!-- Adjusted Middle Two X Share Buttons: Compact Balanced Side-by-Side Row -->
+            <div class="res-share-row">
+              <button id="btnSharePoster" class="btn-x-primary" type="button">
+                <svg class="ico-sm"><use href="#ico-x"></use></svg>
+                <span id="txtSharePoster">晒图发 X</span>
+              </button>
+              <button id="btnCopyXText" class="btn-x-secondary" type="button">
+                <svg class="ico-sm"><use href="#ico-copy"></use></svg>
+                <span id="txtCopyX">复制 X 文案</span>
+              </button>
+            </div>
+
             <div class="res-bottom-row">
-              <button id="btnResRetry" class="btn-secondary-pill flex-1" type="button">不服！再来一局</button>
-              <button id="btnResHome" class="btn-ghost" type="button">回主界面</button>
+              <button id="btnResRetry" class="btn-res-retry" type="button">再冲速通</button>
+              <button id="btnResRank" class="btn-secondary-pill" type="button">
+                <svg class="ico-sm gold"><use href="#ico-trophy"></use></svg>
+                <span id="txtResRank">排行榜</span>
+              </button>
+              <button id="btnResHome" class="btn-ghost" type="button">主页</button>
             </div>
           </div>
         </div>
       </div>
 
       <!-- ================================================================ -->
-      <!-- MODAL 4: AI FACTION WAR & SPEEDRUN LEADERBOARD                   -->
+      <!-- MODAL 4: LIVE GLOBAL TOP-50 + AI FACTION WAR LEADERBOARD         -->
       <!-- ================================================================ -->
       <div id="modal-rank" class="modal-backdrop" hidden>
         <div class="modal-card modal-tall">
           <div class="modal-head-row">
-            <h2 id="rankTitle" class="modal-title left">今日 AI 战队通关榜</h2>
-            <button id="btnCloseRank" class="icon-chip small" type="button" aria-label="关闭">
+            <h2 id="rankTitle" class="modal-title left">今日算力排行榜</h2>
+            <div class="rank-head-right">
+              <span class="sync-pill" id="rankSyncPill">本机快照</span>
+              <button id="btnCloseRank" class="icon-chip small" type="button" aria-label="关闭">
+                <svg class="ico-sm"><use href="#ico-close"></use></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="seg-tabs" id="rankTabs">
+            <button id="tabDaily" class="seg-tab active" data-rank-tab="daily" type="button">今日榜</button>
+            <button id="tabAll" class="seg-tab" data-rank-tab="all" type="button">总榜</button>
+            <button id="tabFactions" class="seg-tab" data-rank-tab="factions" type="button">战队榜</button>
+            <button id="tabLocal" class="seg-tab" data-rank-tab="local" type="button">本机</button>
+          </div>
+
+          <!-- Pinned Personal Rank & Gap Callout Banner -->
+          <div id="rankMeBanner" class="rank-me-banner">
+            <div class="rank-me-left">
+              <div id="rankMeTitle" class="rank-me-title">我的排位 · 读取中...</div>
+              <div id="rankMeSub" class="rank-me-sub">完成第 2 关即可核验上榜</div>
+            </div>
+            <button id="btnRankClaimNick" class="btn-claim-submit" type="button" hidden>填名字上榜</button>
+          </div>
+
+          <div class="rank-list" id="rankList"></div>
+
+          <div id="rankSyncFoot" class="rank-sync-foot">每日 00:00 (北京时间) 重置今日榜 · 同分并列</div>
+
+          <div class="rank-footer-actions">
+            <button id="btnRankEditNick" class="btn-secondary-pill" type="button">修改昵称</button>
+            <button id="btnRankRefresh" class="btn-secondary-pill" type="button">刷新榜单</button>
+            <button id="btnRankDone" class="btn-res-retry" type="button">返回</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================================================================ -->
+      <!-- MODAL 4B: CLAIM / RENAME PLAYER NICKNAME (PRESERVES BEST SCORE)  -->
+      <!-- ================================================================ -->
+      <div id="modal-nick" class="modal-backdrop" hidden>
+        <div class="modal-card">
+          <div class="modal-head-row">
+            <h2 id="nickModalTitle" class="modal-title left">录入玩家名字</h2>
+            <button id="btnCloseNick" class="icon-chip small" type="button" aria-label="关闭">
               <svg class="ico-sm"><use href="#ico-close"></use></svg>
             </button>
           </div>
-          <div class="rank-meta-line">
-            <span id="rankLiveHint">每日 00:00 (北京时间) 重置同题牌阵</span>
-            <span class="sync-pill" id="rankSyncPill">本地 + 每日实时基准</span>
+          <p id="nickModalSub" class="modal-desc left">先打后取名：设置或改名后立即同步全服榜单，保留历史最高成绩！</p>
+          <div class="res-claim-row">
+            <span class="res-claim-at">@</span>
+            <input id="modalNickInput" class="res-claim-input" type="text" maxlength="14" placeholder="1-14 位中英文、数字或符号" autocomplete="off" spellcheck="false" />
           </div>
-          <div class="seg-tabs">
-            <button id="tabFactions" class="seg-tab active" type="button">战队荣誉榜</button>
-            <button id="tabSpeed" class="seg-tab" type="button">今日速通榜</button>
+          <div class="nick-modal-actions">
+            <button id="btnCancelNick" class="btn-secondary-pill" type="button">返回榜单</button>
+            <button id="btnSaveNick" class="btn-res-retry" type="button">确认同步昵称</button>
           </div>
-          <div class="rank-list" id="rankList"></div>
         </div>
       </div>
 
@@ -463,6 +539,6 @@
     </div>
   </main>
 
-  <script type="module" src="./js/game.js?v=2"></script>
+  <script type="module" src="./js/game.js?v=3"></script>
 </body>
 </html>

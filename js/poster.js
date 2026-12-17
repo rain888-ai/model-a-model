@@ -3,7 +3,7 @@
 // Renders either a Victory Brag Poster or a Viral OOM Tragedy-Tray Poster!
 // ============================================================================
 
-import { MODEL_BY_ID, loadModelLogoImage } from './models.js';
+import { MODEL_BY_ID, loadModelLogoImage } from './models.js?v=3';
 
 function roundRectPath(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -49,6 +49,7 @@ export async function generateSharePoster({
   clearRateText,
   finalTrayIds = [],
   diagnosisText = '',
+  rank = null,
 }) {
   const W = 1080;
   const H = 1440;
@@ -121,19 +122,20 @@ export async function generateSharePoster({
   ctx.fillStyle = '#fffef7';
   ctx.fillText(titleText, W / 2, 232);
 
-  // Player Handle Pill
+  // Player Handle + Optional Live Rank Pill
+  const rankSuffix = rank ? (isZh ? `  ·  今日第 ${rank} 名` : `  ·  Rank #${rank}`) : '';
   const handleStr = `@${(nickname || (isZh ? '算力驯羊师' : 'AI_Shepherd')).replace(/^@/, '')}  ·  ${
     isZh ? faction.orgZh : faction.orgEn
-  }`;
-  roundRectPath(ctx, 210, 266, W - 420, 56, 28);
-  ctx.fillStyle = 'rgba(255, 253, 245, 0.9)';
+  }${rankSuffix}`;
+  roundRectPath(ctx, 130, 266, W - 260, 56, 28);
+  ctx.fillStyle = 'rgba(255, 253, 245, 0.92)';
   ctx.fill();
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#243817';
   ctx.stroke();
   ctx.fillStyle = '#243817';
-  ctx.font = '800 27px "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillText(handleStr, W / 2, 304);
+  ctx.font = '800 25px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText(handleStr, W / 2, 303);
 
   // 3. Main Hero Result Card
   drawCard(ctx, 76, 360, W - 152, 500, 34, '#fffdf6', '#243817', 12);

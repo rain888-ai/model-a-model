@@ -1358,8 +1358,8 @@ body.modal-open .meadow-bg * {
 }
 
 .result-faction-icon {
-  width: 52px;
-  height: 52px;
+  width: 50px;
+  height: 50px;
   border-radius: 14px;
   background: #ffffff;
   border: 2.2px solid var(--ink);
@@ -1380,10 +1380,10 @@ body.modal-open .meadow-bg * {
   background: #fff1f2;
   border: 2px solid #fda4af;
   border-radius: 15px;
-  padding: 9px 10px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
 
 .tragedy-diag {
@@ -1427,15 +1427,15 @@ body.modal-open .meadow-bg * {
   background: #f2f8e6;
   border: 1.8px solid #b5cf94;
   border-radius: 12px;
-  padding: 8px 4px;
+  padding: 7px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
 }
 
 .res-stat-val {
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 900;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
@@ -1447,42 +1447,260 @@ body.modal-open .meadow-bg * {
   color: var(--ink-soft);
 }
 
-.res-bottom-row {
+/* Live Rank Bar & Play-First Claim-Later Box (xiangni / swordfront style) */
+.res-rank-bar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
+  padding: 8px 11px;
+  border-radius: 13px;
+  background: #ecf7d8;
+  border: 1.8px solid #9cc26b;
+  text-align: left;
+}
+
+.res-rank-bar.claimed {
+  background: #fef9d8;
+  border-color: #d99b1e;
+}
+
+.res-rank-bar.retry {
+  background: #fff4ed;
+  border-color: #f97316;
+}
+
+.res-rank-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.res-rank-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.res-rank-delta {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #243817;
+  color: #fde047;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.btn-tiny-edit {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: rgba(255, 253, 245, 0.92);
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+  font-size: 10.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.btn-tiny-edit:active {
+  transform: translateY(1px);
+}
+
+.res-claim-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 5px 5px 10px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 2.2px solid var(--ink);
+  box-shadow: 0 3px 0 rgba(36, 56, 23, 0.16);
+}
+
+.res-claim-at {
+  font-weight: 900;
+  font-size: 14px;
+  color: #4d7c0f;
+  flex-shrink: 0;
+}
+
+.res-claim-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.res-claim-input::placeholder {
+  color: #829671;
+  font-weight: 600;
+}
+
+.btn-claim-submit {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #ffe35c 0%, #f5b822 100%);
+  border: 2px solid var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 900;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 80ms ease, box-shadow 80ms ease;
+}
+
+.btn-claim-submit:active {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+.btn-claim-submit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+/* Adjusted Middle Two X Share Buttons — Compact Balanced 2-Column Row */
+.res-share-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-x-primary {
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #27371d 0%, #16220f 100%);
+  border: 2px solid #0e1609;
+  box-shadow: 0 3px 0 #0b1207, inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: #fef08a;
+  font-size: 13.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: transform 85ms ease, box-shadow 85ms ease;
+}
+
+.btn-x-primary:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #0b1207;
+}
+
+.btn-x-primary:disabled {
+  opacity: 0.65;
+}
+
+.btn-x-secondary {
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 13px;
+  background: #f5fae8;
+  border: 2px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: transform 85ms ease, box-shadow 85ms ease;
+}
+
+.btn-x-secondary:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.res-bottom-row {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 0.72fr;
+  align-items: center;
+  gap: 7px;
+}
+
+.btn-res-retry {
+  height: 42px;
+  padding: 0 10px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #ffe35c 0%, #f5b822 100%);
+  border: 2px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: transform 85ms ease, box-shadow 85ms ease;
+}
+
+.btn-res-retry:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
 }
 
 /* Leaderboard Modal */
 .modal-tall {
   text-align: left;
-  max-height: 82dvh;
+  max-height: 85dvh;
 }
 
-.rank-meta-line {
+.rank-head-right {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ink-soft);
+  gap: 7px;
 }
 
 .sync-pill {
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 999px;
   background: #e6f5cc;
+  border: 1.4px solid #84b74b;
   color: #365314;
-  font-size: 10px;
-  font-weight: 800;
+  font-size: 10.5px;
+  font-weight: 900;
   white-space: nowrap;
+}
+
+.sync-pill.live {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #15803d;
+}
+
+.sync-pill.retry {
+  background: #ffedd5;
+  border-color: #f97316;
+  color: #c2410c;
 }
 
 .seg-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
   background: #eaf3d8;
   padding: 4px;
   border-radius: 13px;
@@ -1490,9 +1708,9 @@ body.modal-open .meadow-bg * {
 }
 
 .seg-tab {
-  height: 34px;
+  height: 32px;
   border-radius: 9px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
   color: var(--ink-soft);
   transition: background 120ms ease, color 120ms ease;
@@ -1505,21 +1723,64 @@ body.modal-open .meadow-bg * {
   box-shadow: 0 2px 0 var(--ink);
 }
 
+/* Pinned Personal Rank Banner (xiangni / swordfront) */
+.rank-me-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fffbe6 0%, #fef3c7 100%);
+  border: 2px solid #d99b1e;
+}
+
+.rank-me-left {
+  flex: 1;
+  min-width: 0;
+}
+
+.rank-me-title {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.rank-me-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #5c4918;
+  line-height: 1.3;
+}
+
 .rank-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
   overflow-y: auto;
-  max-height: 46dvh;
+  max-height: 40dvh;
   padding-right: 2px;
+}
+
+.rank-empty {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: 14px;
+  border: 1.5px dashed #b9ce9a;
 }
 
 .rank-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
-  border-radius: 14px;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 13px;
   background: #ffffff;
   border: 1.8px solid #d5e2c3;
 }
@@ -1533,10 +1794,11 @@ body.modal-open .meadow-bg * {
 .rank-pos {
   width: 24px;
   text-align: center;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 900;
   color: var(--ink-soft);
   flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .rank-pos.top1 { color: #d97706; font-size: 16px; }
@@ -1544,8 +1806,8 @@ body.modal-open .meadow-bg * {
 .rank-pos.top3 { color: #b45309; font-size: 15px; }
 
 .rank-logo {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
 }
 
@@ -1557,13 +1819,30 @@ body.modal-open .meadow-bg * {
   min-width: 0;
 }
 
+.rank-name-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
 .rank-name {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 900;
   color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rank-me-chip {
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: #243817;
+  color: #fde047;
+  font-size: 9.5px;
+  font-weight: 900;
+  flex-shrink: 0;
 }
 
 .rank-bar-track {
@@ -1581,17 +1860,60 @@ body.modal-open .meadow-bg * {
 }
 
 .rank-sub {
-  font-size: 11px;
+  margin-top: 1px;
+  font-size: 10.5px;
   font-weight: 700;
   color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rank-right-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
 }
 
 .rank-score {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 900;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.rank-score.clear-tag {
+  color: #15803d;
+}
+
+.rank-score-sub {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-sync-foot {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  text-align: center;
+  line-height: 1.35;
+}
+
+.rank-footer-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.8fr;
+  gap: 7px;
+}
+
+.nick-modal-actions {
+  display: grid;
+  grid-template-columns: 0.9fr 1.2fr;
+  gap: 8px;
 }
 
 /* Rules List */
@@ -1655,4 +1977,7 @@ body.modal-open .meadow-bg * {
   .tool-card { height: 46px; }
   .tool-icon-box { width: 28px; height: 28px; }
   .tool-name { font-size: 11.5px; }
+  .modal-card { padding: 15px 14px 14px; gap: 9px; }
+  .btn-x-primary, .btn-x-secondary { height: 40px; font-size: 12.5px; }
+  .res-bottom-row .btn-res-retry, .res-bottom-row .btn-secondary-pill { height: 38px; font-size: 12.5px; }
 }

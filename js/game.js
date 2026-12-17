@@ -9,7 +9,7 @@
 //  - Eager img.decode() bitmap warmup (zero first-frame hitch)
 // ============================================================================
 
-import { AI_MODELS, MODEL_BY_ID, FACTIONS, I18N, renderLogoHtml, loadModelLogoImage } from './models.js';
+import { AI_MODELS, MODEL_BY_ID, FACTIONS, I18N, renderLogoHtml, loadModelLogoImage } from './models.js?v=3';
 import {
   BOARD_W,
   BOARD_H,
@@ -19,28 +19,33 @@ import {
   generateStage1,
   generateStage2,
   shuffleInPlace,
-} from './levels.js';
-import { sound } from './audio.js';
+} from './levels.js?v=3';
+import { sound } from './audio.js?v=3';
 import {
+  STAGE2_TOTAL_TILES,
+  LeaderboardClient,
   loadProfile,
   saveProfile,
-  fetchLeaderboard,
-  recordRunOutcome,
-} from './leaderboard.js';
-import { generateSharePoster } from './poster.js';
+  sanitizeNicknameClient,
+  formatSyncClock,
+  computeRunScore,
+} from './leaderboard.js?v=3';
+import { generateSharePoster } from './poster.js?v=3';
 
 // ============================================================================
-// App & Game State
+// App, Leaderboard & Game State
 // ============================================================================
 const profile = loadProfile();
+const lb = new LeaderboardClient();
 
 const appState = {
   screen: 'home', // 'home' | 'game'
   lang: profile.lang || 'zh',
-  leaderboardData: null,
-  rankTab: 'factions', // 'factions' | 'speed'
+  summaryData: null,
+  rankTab: 'daily', // 'daily' | 'all' | 'factions' | 'local'
   lastPosterDataUrl: null,
   lastResultPayload: null,
+  nickModalReturnTo: 'rank',
 };
 
 const game = {
@@ -175,21 +180,49 @@ const els = {
   lblResCleared: $('lblResCleared'),
   lblResLeft: $('lblResLeft'),
   lblResProps: $('lblResProps'),
+  resRankBar: $('resRankBar'),
+  resRankText: $('resRankText'),
+  resRankDelta: $('resRankDelta'),
+  btnResEditNick: $('btnResEditNick'),
+  txtResEditNick: $('txtResEditNick'),
+  resClaimRow: $('resClaimRow'),
+  resClaimInput: $('resClaimInput'),
+  btnResClaim: $('btnResClaim'),
   btnSharePoster: $('btnSharePoster'),
   txtSharePoster: $('txtSharePoster'),
   btnCopyXText: $('btnCopyXText'),
   txtCopyX: $('txtCopyX'),
   btnResRetry: $('btnResRetry'),
+  btnResRank: $('btnResRank'),
+  txtResRank: $('txtResRank'),
   btnResHome: $('btnResHome'),
 
   modalRank: $('modal-rank'),
   rankTitle: $('rankTitle'),
   btnCloseRank: $('btnCloseRank'),
-  rankLiveHint: $('rankLiveHint'),
   rankSyncPill: $('rankSyncPill'),
+  rankTabs: $('rankTabs'),
+  tabDaily: $('tabDaily'),
+  tabAll: $('tabAll'),
   tabFactions: $('tabFactions'),
-  tabSpeed: $('tabSpeed'),
+  tabLocal: $('tabLocal'),
+  rankMeBanner: $('rankMeBanner'),
+  rankMeTitle: $('rankMeTitle'),
+  rankMeSub: $('rankMeSub'),
+  btnRankClaimNick: $('btnRankClaimNick'),
   rankList: $('rankList'),
+  rankSyncFoot: $('rankSyncFoot'),
+  btnRankEditNick: $('btnRankEditNick'),
+  btnRankRefresh: $('btnRankRefresh'),
+  btnRankDone: $('btnRankDone'),
+
+  modalNick: $('modal-nick'),
+  nickModalTitle: $('nickModalTitle'),
+  nickModalSub: $('nickModalSub'),
+  btnCloseNick: $('btnCloseNick'),
+  modalNickInput: $('modalNickInput'),
+  btnCancelNick: $('btnCancelNick'),
+  btnSaveNick: $('btnSaveNick'),
 
   modalRules: $('modal-rules'),
   rulesTitle: $('rulesTitle'),
@@ -289,15 +322,31 @@ function applyLanguage() {
   els.lblResCleared.textContent = t('statCleared');
   els.lblResLeft.textContent = t('statLeft');
   els.lblResProps.textContent = t('statProps');
+  els.resClaimInput.placeholder = t('claimPlaceholder');
+  els.btnResClaim.textContent = t('btnClaimSubmit');
+  els.txtResEditNick.textContent = appState.lang === 'zh' ? '改名' : 'Edit';
   els.txtSharePoster.textContent = t('btnSharePoster');
   els.txtCopyX.textContent = t('btnCopyX');
-  els.btnResRetry.textContent = t('btnRetry');
+  els.txtResRank.textContent = t('btnResRank');
   els.btnResHome.textContent = t('btnHome');
+  if (appState.lastResultPayload) {
+    els.btnResRetry.textContent = appState.lastResultPayload.won ? t('btnRetryWin') : t('btnRetryLose');
+  }
 
-  els.rankTitle.textContent = t('rankTitle');
-  els.rankLiveHint.textContent = t('rankLiveHint');
+  els.tabDaily.textContent = t('rankTabDaily');
+  els.tabAll.textContent = t('rankTabAll');
   els.tabFactions.textContent = t('rankTabFactions');
-  els.tabSpeed.textContent = t('rankTabSpeed');
+  els.tabLocal.textContent = t('rankTabLocal');
+  els.btnRankClaimNick.textContent = t('btnRankClaim');
+  els.btnRankEditNick.textContent = t('btnEditNick');
+  els.btnRankRefresh.textContent = t('btnRankRefresh');
+  els.btnRankDone.textContent = t('btnRankClose');
+
+  els.nickModalTitle.textContent = t('nickModalTitle');
+  els.nickModalSub.textContent = t('nickModalSub');
+  els.modalNickInput.placeholder = t('claimPlaceholder');
+  els.btnCancelNick.textContent = t('nickModalCancel');
+  els.btnSaveNick.textContent = t('nickModalSave');
 
   els.rulesTitle.textContent = t('rulesTitle');
   els.rulesList.innerHTML = t('rulesItems')
@@ -308,7 +357,7 @@ function applyLanguage() {
   els.posterReadyHint.textContent = t('posterReady');
   els.txtDownloadPoster.textContent = t('btnDownloadPoster');
 
-  renderFactionGrid();
+  renderHomeSummary();
   if (game.active) {
     updateGameHud();
     updateDeckCountersUI();
@@ -317,15 +366,12 @@ function applyLanguage() {
 }
 
 // ============================================================================
-// Home Screen & Faction Selector + Leaderboard Sync
+// Home Screen, Faction Selector & Live Synced Leaderboard UI
 // ============================================================================
 function renderFactionGrid() {
+  const summary = appState.summaryData || lb.getSummaryView(profile);
   const countsMap = {};
-  if (appState.leaderboardData) {
-    for (const f of appState.leaderboardData.factions) {
-      countsMap[f.id] = f.count;
-    }
-  }
+  for (const f of summary.factions) countsMap[f.id] = f.count;
 
   els.factionGrid.innerHTML = FACTIONS.map((f) => {
     const selected = f.id === profile.factionId;
@@ -350,37 +396,149 @@ function renderFactionGrid() {
   });
 }
 
-async function refreshLeaderboardData() {
-  const data = await fetchLeaderboard();
-  appState.leaderboardData = data;
-  els.homeDatePill.textContent = data.dateKey;
-  els.statClearRate.textContent = `${data.clearRate.toFixed(2)}%`;
-  els.statTotalCleared.textContent = data.totalClears.toLocaleString();
+function renderHomeSummary() {
+  const summary = lb.getSummaryView(profile);
+  appState.summaryData = summary;
+  els.homeDatePill.textContent = summary.dateKey;
+  els.statClearRate.textContent = `${summary.clearRate.toFixed(2)}%`;
+  els.statTotalCleared.textContent = summary.totalClears.toLocaleString();
   els.statMyClears.textContent = String(profile.myClears || 0);
-  els.s1ClearRateText.textContent = `${data.clearRate.toFixed(2)}%`;
-  els.rankSyncPill.textContent = data.mode === 'live' ? t('rankSyncLive') : t('rankSyncLocal');
+  els.s1ClearRateText.textContent = `${summary.clearRate.toFixed(2)}%`;
   renderFactionGrid();
+}
+
+function updateRankSyncPill(mode) {
+  const pill = els.rankSyncPill;
+  if (!pill) return;
+  if (lb.status === 'live') {
+    pill.className = 'sync-pill live';
+    pill.textContent = t('rankSyncLive');
+  } else if (lb.status === 'retry') {
+    pill.className = 'sync-pill retry';
+    pill.textContent = `${t('rankSyncRetry')} (${lb.pendingQueue.length})`;
+  } else if (mode === 'cached') {
+    pill.className = 'sync-pill';
+    pill.textContent = t('rankSyncCached');
+  } else {
+    pill.className = 'sync-pill';
+    pill.textContent = t('rankSyncLocal');
+  }
+}
+
+async function refreshLeaderboardData() {
+  renderHomeSummary();
+  if (!els.modalRank.hidden) renderRankList();
+  await lb.syncAllAndFlush(profile.nickname, profile.factionId);
+  renderHomeSummary();
   if (!els.modalRank.hidden) renderRankList();
 }
 
-function renderRankList() {
-  const data = appState.leaderboardData;
-  if (!data) return;
+function setActiveRankTab(tab) {
+  appState.rankTab = tab;
+  els.rankTabs.querySelectorAll('.seg-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.rankTab === tab);
+  });
+  renderRankList();
+}
 
-  if (appState.rankTab === 'factions') {
-    const maxCount = Math.max(1, ...data.factions.map((f) => f.count));
-    els.rankList.innerHTML = data.factions
+function formatRunDetailLine(row, model, isZh) {
+  const team = isZh ? model.orgZh : model.orgEn;
+  if (row.won) {
+    const toolLabel = row.propsUsed === 0 && !row.reviveUsed
+      ? (isZh ? '0 道具封神' : '0 Tools')
+      : (isZh ? `${row.propsUsed} 道具通关` : `${row.propsUsed} tools`);
+    return `${team} · ${toolLabel}`;
+  }
+  return isZh
+    ? `${team} · 仅剩 ${row.leftTiles} 张`
+    : `${team} · ${row.leftTiles} left`;
+}
+
+function renderRankList() {
+  const tab = appState.rankTab;
+  const view = lb.getBoardView(tab, profile);
+  const isZh = appState.lang === 'zh';
+
+  updateRankSyncPill(view.mode);
+
+  // Modal Title
+  if (tab === 'daily') els.rankTitle.textContent = t('rankTitleDaily');
+  else if (tab === 'all') els.rankTitle.textContent = t('rankTitleAll');
+  else if (tab === 'factions') els.rankTitle.textContent = t('rankTitleFactions');
+  else els.rankTitle.textContent = t('rankTitleLocal');
+
+  // Pinned Personal Rank Banner (xiangni / swordfront style)
+  if (tab === 'factions') {
+    const myIdx = view.factions.findIndex((f) => f.id === profile.factionId);
+    const mine = view.factions[myIdx] || view.factions[0];
+    const teamName = isZh ? mine.orgZh : mine.orgEn;
+    els.rankMeTitle.textContent = isZh
+      ? `我效忠的战队：${teamName} · 第 ${myIdx + 1} 名`
+      : `My AI Team: ${teamName} · Rank #${myIdx + 1}`;
+    els.rankMeSub.textContent = isZh
+      ? `今日已累计训出 ${mine.count.toLocaleString()} 只算力羊 · 通关第 2 关即可 +1`
+      : `${mine.count.toLocaleString()} clears today · Beat Stage 2 to add +1`;
+    els.btnRankClaimNick.hidden = Boolean(profile.nickname);
+  } else if (tab === 'local') {
+    const nickLabel = profile.nickname ? `@${profile.nickname}` : (isZh ? '未设玩家名' : 'Guest');
+    els.rankMeTitle.textContent = isZh
+      ? `${nickLabel} · 最高 ${Number(profile.bestScore || 0).toLocaleString()} 分`
+      : `${nickLabel} · Best ${Number(profile.bestScore || 0).toLocaleString()} pts`;
+    els.rankMeSub.textContent = isZh
+      ? `累计挑战 ${profile.myAttempts || 0} 局 · 通关 ${profile.myClears || 0} 次${profile.bestTimeSec ? ` · 最快 ${formatTime(profile.bestTimeSec)}` : ''}`
+      : `${profile.myAttempts || 0} runs · ${profile.myClears || 0} clears${profile.bestTimeSec ? ` · Best ${formatTime(profile.bestTimeSec)}` : ''}`;
+    els.btnRankClaimNick.hidden = Boolean(profile.nickname);
+  } else if (view.me && view.me.rank) {
+    const dispName = view.me.nickname || profile.nickname || (isZh ? '玩家' : 'Player');
+    els.rankMeTitle.textContent = isZh
+      ? `我的排位：第 ${view.me.rank} 名 · @${dispName}（${Number(view.me.score).toLocaleString()} 分）`
+      : `My Rank: #${view.me.rank} · @${dispName} (${Number(view.me.score).toLocaleString()} pts)`;
+    if (view.me.nextTarget) {
+      els.rankMeSub.innerHTML = isZh
+        ? `距离上一名「@${escapeHtml(view.me.nextTarget.name)}」仅差 <strong>${Number(view.me.nextTarget.gap).toLocaleString()} 分</strong>，再冲一局即可反超！`
+        : `Only <strong>${Number(view.me.nextTarget.gap).toLocaleString()} pts</strong> behind @${escapeHtml(view.me.nextTarget.name)}!`;
+    } else {
+      els.rankMeSub.innerHTML = isZh
+        ? '当前高居 <strong>榜首第一</strong>！稳住你的算力王座！'
+        : 'Currently holding <strong>#1 on the board</strong>!';
+    }
+    els.btnRankClaimNick.hidden = true;
+  } else if (view.me && !view.me.claimed && view.me.score > 0) {
+    els.rankMeTitle.textContent = isZh
+      ? `已核验最高成绩：${Number(view.me.score).toLocaleString()} 分（尚未公开）`
+      : `Verified Best: ${Number(view.me.score).toLocaleString()} pts (Unclaimed)`;
+    els.rankMeSub.textContent = isZh
+      ? '先打后取名：填写玩家名字后立即公开排位，不丢任何历史纪录！'
+      : 'Enter your player name to publish your verified score immediately!';
+    els.btnRankClaimNick.hidden = false;
+  } else {
+    els.rankMeTitle.textContent = profile.nickname
+      ? (isZh ? `@${profile.nickname} · 今日暂未上榜` : `@${profile.nickname} · Not ranked yet`)
+      : (isZh ? '尚未录入玩家名字 · 游客模式' : 'Guest Mode · No Name Set');
+    els.rankMeSub.textContent = isZh
+      ? '完成一局第 2 关即可核验计入全服前 50 强排行榜！'
+      : 'Play a Stage 2 run to claim your spot in the Top 50!';
+    els.btnRankClaimNick.hidden = Boolean(profile.nickname);
+  }
+
+  // Render list rows
+  if (tab === 'factions') {
+    const maxCount = Math.max(1, ...view.factions.map((f) => f.count));
+    els.rankList.innerHTML = view.factions
       .map((f, i) => {
         const pct = Math.max(12, Math.round((f.count / maxCount) * 100));
         const isMine = f.id === profile.factionId;
         const topCls = i === 0 ? 'top1' : i === 1 ? 'top2' : i === 2 ? 'top3' : '';
-        const name = appState.lang === 'zh' ? f.orgZh : f.orgEn;
+        const name = isZh ? f.orgZh : f.orgEn;
         return `
           <div class="rank-row ${isMine ? 'mine' : ''}">
             <div class="rank-pos ${topCls}">${i + 1}</div>
             <div class="rank-logo">${renderLogoHtml(f.id)}</div>
             <div class="rank-info">
-              <div class="rank-name">${name}</div>
+              <div class="rank-name-line">
+                <span class="rank-name">${name}</span>
+                ${isMine ? `<span class="rank-me-chip">${isZh ? '我' : 'ME'}</span>` : ''}
+              </div>
               <div class="rank-bar-track">
                 <div class="rank-bar-fill" style="width:${pct}%;background:${f.color}"></div>
               </div>
@@ -390,32 +548,58 @@ function renderRankList() {
         `;
       })
       .join('');
+  } else if (!view.rows.length) {
+    els.rankList.innerHTML = `<div class="rank-empty">${
+      isZh ? '暂无记录，快打一局第 2 关抢占榜首！' : 'No runs yet — enter Stage 2 to claim #1!'
+    }</div>`;
   } else {
-    els.rankList.innerHTML = data.speedruns
-      .map((row, i) => {
+    els.rankList.innerHTML = view.rows
+      .map((row, idx) => {
+        const rank = row.rank || idx + 1;
         const model = MODEL_BY_ID[row.factionId] || MODEL_BY_ID.gemini;
-        const topCls = i === 0 ? 'top1' : i === 1 ? 'top2' : i === 2 ? 'top3' : '';
-        const toolBadge =
-          row.propsUsed === 0
-            ? appState.lang === 'zh'
-              ? '0 道具封神'
-              : '0 Tools'
-            : appState.lang === 'zh'
-              ? `${row.propsUsed} 道具`
-              : `${row.propsUsed} tools`;
+        const topCls = rank === 1 ? 'top1' : rank === 2 ? 'top2' : rank === 3 ? 'top3' : '';
+        const detailStr = formatRunDetailLine(row, model, isZh);
+        const primaryMetric = row.won
+          ? formatTime(row.timeSec)
+          : `${row.clearedTiles}/${STAGE2_TOTAL_TILES}`;
+        const subMetric = `${Number(row.score || 0).toLocaleString()} ${isZh ? '分' : 'pts'}`;
         return `
           <div class="rank-row ${row.isMe ? 'mine' : ''}">
-            <div class="rank-pos ${topCls}">${i + 1}</div>
+            <div class="rank-pos ${topCls}">${rank}</div>
             <div class="rank-logo">${renderLogoHtml(model.id)}</div>
             <div class="rank-info">
-              <div class="rank-name">@${escapeHtml(row.nickname)}</div>
-              <div class="rank-sub">${appState.lang === 'zh' ? model.orgZh : model.orgEn} · ${toolBadge}</div>
+              <div class="rank-name-line">
+                <span class="rank-name">@${escapeHtml(row.name || '玩家')}</span>
+                ${row.isMe ? `<span class="rank-me-chip">${isZh ? '我' : 'ME'}</span>` : ''}
+              </div>
+              <div class="rank-sub">${escapeHtml(detailStr)}${row.dateKey ? ` · ${row.dateKey}` : ''}</div>
             </div>
-            <div class="rank-score">${formatTime(row.timeSec)}</div>
+            <div class="rank-right-col">
+              <div class="rank-score ${row.won ? 'clear-tag' : ''}">${primaryMetric}</div>
+              <div class="rank-score-sub">${subMetric}</div>
+            </div>
           </div>
         `;
       })
       .join('');
+  }
+
+  // Sync status footer
+  const pendingNote = lb.pendingQueue.length > 0
+    ? (isZh ? ` · 待补传 ${lb.pendingQueue.length} 局` : ` · ${lb.pendingQueue.length} pending`)
+    : '';
+  if (view.mode === 'live' && view.serverTime) {
+    els.rankSyncFoot.textContent = isZh
+      ? `实时全服同步 · 更新至 ${formatSyncClock(view.serverTime)} · 每日 00:00 重置今日榜${pendingNote}`
+      : `Live Global Sync · Updated ${formatSyncClock(view.serverTime)} · Resets 00:00 UTC+8${pendingNote}`;
+  } else if (view.mode === 'cached' && view.serverTime) {
+    els.rankSyncFoot.textContent = isZh
+      ? `离线缓存快照（${formatSyncClock(view.serverTime)}）· 联网后自动补传核验${pendingNote}`
+      : `Cached snapshot (${formatSyncClock(view.serverTime)}) · Auto-syncs when online${pendingNote}`;
+  } else {
+    els.rankSyncFoot.textContent = isZh
+      ? `同分并列 · 每日 00:00 (北京时间) 重置 · 绑定 Cloudflare Pages + D1 自动激活全服实时同步${pendingNote}`
+      : `Tied ranks · Daily reset 00:00 UTC+8 · Deploy on Cloudflare Pages + D1 for live global sync${pendingNote}`;
   }
 }
 
@@ -626,6 +810,10 @@ function loadStage(stageNum) {
 
   buildStaticOverlapGraph(game.tiles);
   sound.setTension(false);
+
+  if (stageNum === 2) {
+    lb.startRunSession(game.isDaily);
+  }
 
   requestAnimationFrame(() => {
     layoutBoard();
@@ -1128,6 +1316,11 @@ function resolveTripleMatch(group, modelId, destGeom) {
 
     sweepAnyMissedTriples();
 
+    if (game.stage === 2) {
+      const leftNow = Math.max(0, game.remainingCount);
+      lb.recordCheckpoint(game.tiles.length - leftNow, leftNow);
+    }
+
     if (game.remainingCount <= 0 && game.active) {
       handleStageClear();
     }
@@ -1294,7 +1487,7 @@ function useToolShuffle() {
 }
 
 // ============================================================================
-// Stage Clear, Free H100 Revive & OOM Result Flow
+// Stage Clear, Free H100 Revive, Settlement & Play-First Claim-Later Flow
 // ============================================================================
 function handleStageClear() {
   game.active = false;
@@ -1314,24 +1507,14 @@ function handleStageClear() {
   }
 
   const finalSec = Math.max(1, Math.round(game.elapsedSec));
-  profile.myClears = (profile.myClears || 0) + 1;
-  profile.myAttempts = (profile.myAttempts || 0) + 1;
-  if (!profile.bestTimeSec || finalSec < profile.bestTimeSec) {
-    profile.bestTimeSec = finalSec;
-  }
-  saveProfile(profile);
-
-  recordRunOutcome({
+  lb.recordCheckpoint(game.tiles.length, 0);
+  showResultModal(true, finalSec);
+  submitStage2Outcome({
     won: true,
-    isDaily: game.isDaily,
-    factionId: profile.factionId,
-    nickname: profile.nickname,
     timeSec: finalSec,
-    propsUsed: game.propsUsed,
+    clearedTiles: game.tiles.length,
     leftTiles: 0,
-  }).then(() => refreshLeaderboardData());
-
-  showResultModal(true);
+  });
 }
 
 function handleTrayOverflow() {
@@ -1358,23 +1541,137 @@ function finalizeDefeat() {
   sound.setTension(false);
   sound.playLose();
 
-  profile.myAttempts = (profile.myAttempts || 0) + 1;
-  saveProfile(profile);
-
+  const finalSec = Math.max(1, Math.round(game.elapsedSec));
   const leftTiles = Math.max(0, game.remainingCount);
+  const clearedTiles = Math.max(0, game.tiles.length - leftTiles);
+
   if (game.stage === 2) {
-    recordRunOutcome({
+    lb.recordCheckpoint(clearedTiles, leftTiles);
+  }
+  showResultModal(false, finalSec);
+
+  if (game.stage === 2) {
+    submitStage2Outcome({
       won: false,
+      timeSec: finalSec,
+      clearedTiles,
+      leftTiles,
+    });
+  }
+}
+
+function renderResultRankState({ rank, allRank, rankDelta, nextTarget, score, claimed, queued, rejectedReason }) {
+  const isZh = appState.lang === 'zh';
+  els.resRankBar.className = 'res-rank-bar';
+  els.resRankDelta.hidden = true;
+  els.btnResEditNick.hidden = true;
+
+  if (rejectedReason) {
+    els.resRankBar.classList.add('retry');
+    els.resRankText.textContent = isZh
+      ? `本局未入全服榜：${rejectedReason}（已存本机）`
+      : `Not published globally: ${rejectedReason} (saved locally)`;
+    els.resClaimRow.hidden = true;
+    return;
+  }
+
+  if (queued) {
+    els.resRankBar.classList.add('retry');
+    const ptsStr = Number(score || 0).toLocaleString();
+    if (profile.nickname) {
+      const localDaily = lb.getBoardView('daily', profile);
+      const r = localDaily.me?.rank;
+      if (appState.lastResultPayload) appState.lastResultPayload.rank = r || null;
+      els.resRankText.textContent = isZh
+        ? `@${profile.nickname} 本局 ${ptsStr} 分已暂存本机（联网自动补传）`
+        : `@${profile.nickname} (${ptsStr} pts) saved locally — auto-syncs online`;
+      els.btnResEditNick.hidden = false;
+      if (r) {
+        els.resRankDelta.textContent = isZh ? `第 ${r} 名` : `#${r}`;
+        els.resRankDelta.hidden = false;
+      }
+      els.resClaimRow.hidden = true;
+    } else {
+      els.resRankText.textContent = isZh
+        ? `本局 ${ptsStr} 分已暂存！输入玩家名字立即录入排行榜`
+        : `${ptsStr} pts saved! Enter your player name to claim rank`;
+      els.resClaimRow.hidden = false;
+    }
+    return;
+  }
+
+  const bestRank = rank || allRank;
+  if (appState.lastResultPayload) {
+    appState.lastResultPayload.rank = bestRank || null;
+  }
+
+  if (claimed && profile.nickname) {
+    els.resRankBar.classList.add('claimed');
+    els.resClaimRow.hidden = true;
+    els.btnResEditNick.hidden = false;
+
+    if (bestRank) {
+      const gapMsg = nextTarget
+        ? (isZh ? ` · 距上一名仅差 ${Number(nextTarget.gap).toLocaleString()} 分` : ` · ${Number(nextTarget.gap).toLocaleString()} pts to next`)
+        : (isZh ? ' · 登顶今日第一！' : ' · Holding #1!');
+      els.resRankText.textContent = isZh
+        ? `@${profile.nickname} 已上榜 · 第 ${bestRank} 名${gapMsg}`
+        : `@${profile.nickname} ranked #${bestRank}${gapMsg}`;
+
+      if (rankDelta > 0) {
+        els.resRankDelta.textContent = isZh ? `↑ 上升 ${rankDelta} 名` : `↑ +${rankDelta}`;
+      } else {
+        els.resRankDelta.textContent = isZh ? `第 ${bestRank} 名` : `#${bestRank}`;
+      }
+      els.resRankDelta.hidden = false;
+    } else {
+      els.resRankText.textContent = isZh
+        ? `玩家 @${profile.nickname} 成绩已同步排行榜`
+        : `Score synced for @${profile.nickname}`;
+    }
+  } else {
+    els.resClaimRow.hidden = false;
+    const ptsStr = Number(score || 0).toLocaleString();
+    els.resRankText.textContent = isZh
+      ? `本局 ${ptsStr} 分已核验！输入玩家名字立即录入排行榜`
+      : `Verified ${ptsStr} pts! Enter your player name to join the board`;
+  }
+}
+
+async function submitStage2Outcome({ won, timeSec, clearedTiles, leftTiles }) {
+  const res = await lb.submitRun(
+    {
+      won,
       isDaily: game.isDaily,
       factionId: profile.factionId,
       nickname: profile.nickname,
-      timeSec: Math.round(game.elapsedSec),
-      propsUsed: game.propsUsed,
+      clearedTiles,
       leftTiles,
-    }).then(() => refreshLeaderboardData());
-  }
+      timeSec,
+      propsUsed: game.propsUsed,
+      reviveUsed: game.reviveUsed,
+      dateKey: getBeijingDateKey(),
+    },
+    profile
+  );
 
-  showResultModal(false);
+  renderHomeSummary();
+  if (!res) return;
+
+  if (res.verified === false) {
+    renderResultRankState({ rejectedReason: res.reason, score: res.score });
+  } else if (res.queued) {
+    renderResultRankState({ queued: true, score: res.score });
+  } else {
+    renderResultRankState({
+      rank: res.dailyRank,
+      allRank: res.allRank,
+      rankDelta: res.rankDelta || 0,
+      nextTarget: res.dailyNextTarget || res.allNextTarget,
+      score: res.score,
+      claimed: Boolean(res.claimed && profile.nickname),
+    });
+  }
 }
 
 function buildDeathDiagnosis(trayIds) {
@@ -1394,11 +1691,12 @@ function buildDeathDiagnosis(trayIds) {
   };
 }
 
-function showResultModal(won) {
+function showResultModal(won, finalSecOverride = null) {
   const faction = MODEL_BY_ID[profile.factionId] || MODEL_BY_ID.gemini;
   const leftTiles = won ? 0 : Math.max(0, game.remainingCount);
-  const clearedTiles = game.tiles.length - leftTiles;
-  const timeText = formatTime(game.elapsedSec);
+  const clearedTiles = Math.max(0, game.tiles.length - leftTiles);
+  const timeSec = finalSecOverride ?? Math.max(1, Math.round(game.elapsedSec));
+  const timeText = formatTime(timeSec);
   const finalTrayIds = game.tray.filter((x) => !x.pendingClear).map((x) => x.modelId);
   const diag = buildDeathDiagnosis(finalTrayIds);
 
@@ -1407,6 +1705,7 @@ function showResultModal(won) {
   els.resStatCleared.textContent = String(clearedTiles);
   els.resStatLeft.textContent = String(leftTiles);
   els.resStatProps.textContent = String(game.propsUsed);
+  els.btnResRetry.textContent = won ? t('btnRetryWin') : t('btnRetryLose');
 
   if (won) {
     els.resTitle.textContent = t('winTitle');
@@ -1423,11 +1722,37 @@ function showResultModal(won) {
       .join('');
   }
 
+  // Initial Play-First Claim-Later UI state while async submit settles
+  const previewScore = computeRunScore({
+    won,
+    clearedTiles,
+    timeSec,
+    propsUsed: game.propsUsed,
+    reviveUsed: game.reviveUsed,
+  });
+  els.resRankBar.className = 'res-rank-bar';
+  els.resRankDelta.hidden = true;
+  els.btnResEditNick.hidden = !profile.nickname;
+  els.resClaimRow.hidden = Boolean(profile.nickname);
+  els.resClaimInput.value = profile.nickname || '';
+  if (game.stage === 2) {
+    els.resRankText.textContent = profile.nickname
+      ? (appState.lang === 'zh' ? '正在核验并同步全服排行榜...' : 'Syncing score to leaderboard...')
+      : (appState.lang === 'zh'
+          ? `本局 ${previewScore.toLocaleString()} 分！输入玩家名字立即录入排行榜`
+          : `${previewScore.toLocaleString()} pts! Enter your name to join the board`);
+  } else {
+    els.resRankText.textContent = appState.lang === 'zh'
+      ? '通关第 2 关即可计入全服排行榜'
+      : 'Enter Stage 2 to rank on the leaderboard';
+    els.resClaimRow.hidden = true;
+  }
+
   appState.lastResultPayload = {
     won,
     leftTiles,
     clearedTiles,
-    timeSec: Math.max(1, Math.round(game.elapsedSec)),
+    timeSec,
     timeText,
     propsUsed: game.propsUsed,
     finalTrayIds,
@@ -1436,9 +1761,88 @@ function showResultModal(won) {
     factionId: faction.id,
     dateKey: getBeijingDateKey(),
     patternName: appState.lang === 'zh' ? game.patternNameZh : game.patternNameEn,
+    score: previewScore,
+    rank: null,
   };
 
   openModal(els.modalResult);
+}
+
+async function handleInlineClaim() {
+  const clean = sanitizeNicknameClient(els.resClaimInput.value);
+  if (!clean) {
+    showToast(t('toastNickInvalid'));
+    els.resClaimInput.focus();
+    return;
+  }
+
+  sound.playPick();
+  els.btnResClaim.disabled = true;
+  els.btnResClaim.textContent = t('btnClaimSaving');
+  const res = await lb.claimOrUpdateNickname(clean, profile.factionId, profile);
+  els.btnResClaim.disabled = false;
+  els.btnResClaim.textContent = t('btnClaimSubmit');
+
+  if (!res || !res.ok) {
+    showToast(res?.reason || t('toastNickInvalid'));
+    return;
+  }
+
+  els.nickInput.value = clean;
+  renderHomeSummary();
+  renderResultRankState({
+    rank: res.dailyRank,
+    allRank: res.allRank,
+    rankDelta: 0,
+    nextTarget: res.dailyNextTarget || res.allNextTarget,
+    score: appState.lastResultPayload?.score || profile.bestScore,
+    claimed: true,
+  });
+  showToast(t('toastNickSaved'));
+}
+
+function openNickModal(returnTo = 'rank') {
+  appState.nickModalReturnTo = returnTo;
+  els.modalNickInput.value = profile.nickname || '';
+  openModal(els.modalNick);
+  setTimeout(() => els.modalNickInput.focus(), 60);
+}
+
+async function handleSaveNickModal() {
+  const clean = sanitizeNicknameClient(els.modalNickInput.value);
+  if (!clean) {
+    showToast(t('toastNickInvalid'));
+    els.modalNickInput.focus();
+    return;
+  }
+
+  sound.playPick();
+  els.btnSaveNick.disabled = true;
+  els.btnSaveNick.textContent = t('btnClaimSaving');
+  const res = await lb.claimOrUpdateNickname(clean, profile.factionId, profile);
+  els.btnSaveNick.disabled = false;
+  els.btnSaveNick.textContent = t('nickModalSave');
+
+  if (!res || !res.ok) {
+    showToast(res?.reason || t('toastNickInvalid'));
+    return;
+  }
+
+  els.nickInput.value = clean;
+  closeModal(els.modalNick);
+  renderHomeSummary();
+  if (!els.modalRank.hidden) renderRankList();
+  if (!els.modalResult.hidden) {
+    renderResultRankState({
+      rank: res.dailyRank,
+      allRank: res.allRank,
+      rankDelta: 0,
+      nextTarget: res.dailyNextTarget || res.allNextTarget,
+      score: appState.lastResultPayload?.score || profile.bestScore,
+      claimed: true,
+    });
+  }
+  showToast(t('toastNickSaved'));
 }
 
 // ============================================================================
@@ -1450,8 +1854,8 @@ async function handleOpenSharePoster() {
 
   els.btnSharePoster.disabled = true;
   try {
-    const clearRateText = appState.leaderboardData
-      ? `${appState.leaderboardData.clearRate.toFixed(2)}%`
+    const clearRateText = appState.summaryData
+      ? `${appState.summaryData.clearRate.toFixed(2)}%`
       : '1.84%';
 
     const dataUrl = await generateSharePoster({
@@ -1468,6 +1872,7 @@ async function handleOpenSharePoster() {
       clearRateText,
       finalTrayIds: p.finalTrayIds,
       diagnosisText: p.diagnosisText,
+      rank: p.rank || null,
     });
     appState.lastPosterDataUrl = dataUrl;
     els.posterImg.src = dataUrl;
@@ -1526,6 +1931,7 @@ function syncModalBodyClass() {
     els.modalRevive,
     els.modalResult,
     els.modalRank,
+    els.modalNick,
     els.modalRules,
     els.modalPoster,
   ].some((m) => !m.hidden);
@@ -1548,20 +1954,47 @@ function closeAllModals() {
     els.modalRevive,
     els.modalResult,
     els.modalRank,
+    els.modalNick,
     els.modalRules,
     els.modalPoster,
   ].forEach((m) => (m.hidden = true));
   syncModalBodyClass();
 }
 
+function openLeaderboardModal(defaultTab = null) {
+  if (defaultTab) setActiveRankTab(defaultTab);
+  renderRankList();
+  openModal(els.modalRank);
+  refreshLeaderboardData();
+}
+
 // ============================================================================
 // Event Wiring & Eager Image Pre-Decode Bootstrap
 // ============================================================================
 function wireEvents() {
+  lb.onChange = () => {
+    renderHomeSummary();
+    if (!els.modalRank.hidden) renderRankList();
+  };
+
   els.nickInput.value = profile.nickname || '';
   els.nickInput.addEventListener('input', () => {
-    profile.nickname = els.nickInput.value.trim().slice(0, 14);
+    profile.nickname = sanitizeNicknameClient(els.nickInput.value);
     saveProfile(profile);
+  });
+  const syncHomeNick = () => {
+    const clean = sanitizeNicknameClient(els.nickInput.value);
+    els.nickInput.value = clean;
+    if (clean) {
+      lb.claimOrUpdateNickname(clean, profile.factionId, profile);
+    }
+  };
+  els.nickInput.addEventListener('change', syncHomeNick);
+  els.nickInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      els.nickInput.blur();
+      syncHomeNick();
+    }
   });
 
   els.btnLang.addEventListener('click', () => {
@@ -1584,29 +2017,44 @@ function wireEvents() {
 
   els.btnOpenRank.addEventListener('click', () => {
     sound.playPick();
-    refreshLeaderboardData();
-    renderRankList();
-    openModal(els.modalRank);
+    openLeaderboardModal('daily');
   });
   els.btnGameRank.addEventListener('click', () => {
     sound.playPick();
-    refreshLeaderboardData();
-    renderRankList();
-    openModal(els.modalRank);
+    openLeaderboardModal('daily');
   });
   els.btnCloseRank.addEventListener('click', () => closeModal(els.modalRank));
+  els.btnRankDone.addEventListener('click', () => closeModal(els.modalRank));
 
-  els.tabFactions.addEventListener('click', () => {
-    appState.rankTab = 'factions';
-    els.tabFactions.classList.add('active');
-    els.tabSpeed.classList.remove('active');
-    renderRankList();
+  els.rankTabs.querySelectorAll('.seg-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sound.playPick();
+      setActiveRankTab(btn.dataset.rankTab);
+    });
   });
-  els.tabSpeed.addEventListener('click', () => {
-    appState.rankTab = 'speed';
-    els.tabSpeed.classList.add('active');
-    els.tabFactions.classList.remove('active');
-    renderRankList();
+
+  els.btnRankClaimNick.addEventListener('click', () => {
+    sound.playPick();
+    openNickModal('rank');
+  });
+  els.btnRankEditNick.addEventListener('click', () => {
+    sound.playPick();
+    openNickModal('rank');
+  });
+  els.btnRankRefresh.addEventListener('click', async () => {
+    sound.playPick();
+    els.btnRankRefresh.disabled = true;
+    await refreshLeaderboardData();
+    els.btnRankRefresh.disabled = false;
+    showToast(appState.lang === 'zh' ? '榜单已刷新' : 'Leaderboard refreshed');
+  });
+
+  // Nickname claim/rename modal
+  els.btnCloseNick.addEventListener('click', () => closeModal(els.modalNick));
+  els.btnCancelNick.addEventListener('click', () => closeModal(els.modalNick));
+  els.btnSaveNick.addEventListener('click', () => handleSaveNickModal());
+  els.modalNickInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') handleSaveNickModal();
   });
 
   els.btnOpenRules.addEventListener('click', () => {
@@ -1653,9 +2101,23 @@ function wireEvents() {
   els.btnDoRevive.addEventListener('click', () => doFreeRevive());
   els.btnGiveUp.addEventListener('click', () => finalizeDefeat());
 
-  // Result modal
+  // Result modal: inline claim, edit name, adjusted X buttons, retry, leaderboard & home
+  els.btnResClaim.addEventListener('click', () => handleInlineClaim());
+  els.resClaimInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') handleInlineClaim();
+  });
+  els.btnResEditNick.addEventListener('click', () => {
+    sound.playPick();
+    els.resClaimInput.value = profile.nickname || '';
+    els.resClaimRow.hidden = false;
+    els.resClaimInput.focus();
+  });
   els.btnSharePoster.addEventListener('click', () => handleOpenSharePoster());
   els.btnCopyXText.addEventListener('click', () => handleCopyXText());
+  els.btnResRank.addEventListener('click', () => {
+    sound.playPick();
+    openLeaderboardModal('daily');
+  });
   els.btnResRetry.addEventListener('click', () => {
     sound.playPick();
     closeModal(els.modalResult);
@@ -1674,10 +2136,15 @@ function wireEvents() {
   els.btnClosePoster.addEventListener('click', () => closeModal(els.modalPoster));
   els.btnDownloadPoster.addEventListener('click', () => handleDownloadPoster());
 
-  [els.modalRank, els.modalRules, els.modalPoster].forEach((backdrop) => {
+  [els.modalRank, els.modalNick, els.modalRules, els.modalPoster].forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) closeModal(backdrop);
     });
+  });
+
+  // Auto-flush 30-day pending offline queue when browser reconnects
+  window.addEventListener('online', () => {
+    refreshLeaderboardData();
   });
 
   // Throttled resize handling (single rAF)

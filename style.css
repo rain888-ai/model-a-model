@@ -1142,7 +1142,6 @@ html[lang="en"] .pulse-lbl {
   justify-content: center;
   padding: 2px;
   will-change: transform;
-  contain: layout style paint;
 }
 
 .quip-float {

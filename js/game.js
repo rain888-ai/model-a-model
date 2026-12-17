@@ -72,6 +72,7 @@ const game = {
   remainingCount: 0,
   cachedSlots: [], // Cached tray slot geometry (avoids reflow on every tap)
   trayElMap: new Map(), // O(1) tray DOM node lookup
+  inFlightIds: new Set(), // Tracks tiles currently flying into tray
 };
 
 // ============================================================================
@@ -432,6 +433,7 @@ function escapeHtml(str) {
 // Screen Switching & Zero-Reflow Cached Board/Slot Layout
 // ============================================================================
 function clearTransientFx() {
+  game.inFlightIds.clear();
   els.flightLayer.innerHTML = '';
   els.fxLayer.innerHTML = '';
 }
@@ -769,7 +771,7 @@ function renderDockTiles() {
   });
 }
 
-function renderTrayTiles(hiddenTileId = null) {
+function renderTrayTiles() {
   const keepIds = new Set();
   for (let i = 0; i < game.tray.length; i++) keepIds.add(game.tray[i].id);
 
@@ -780,9 +782,10 @@ function renderTrayTiles(hiddenTileId = null) {
     }
   }
 
+  // Position non-matching tiles cleanly without overlapping full-size tiles waiting to pop
+  let slotCursor = 0;
   for (let idx = 0; idx < game.tray.length; idx++) {
     const tile = game.tray[idx];
-    const geom = getSlotGeometry(idx);
     let el = game.trayElMap.get(tile.id);
     if (!el) {
       el = document.createElement('div');
@@ -793,11 +796,14 @@ function renderTrayTiles(hiddenTileId = null) {
       game.trayElMap.set(tile.id, el);
     }
 
-    el.style.width = `${geom.width}px`;
-    el.style.height = `${geom.height}px`;
-    el.style.setProperty('--tx', `${geom.left}px`);
-    el.style.transform = `translate3d(${geom.left}px, 0, 0)`;
-    el.style.opacity = tile.id === hiddenTileId ? '0' : '1';
+    if (!el.classList.contains('matching')) {
+      const geom = getSlotGeometry(Math.min(slotCursor++, 6));
+      el.style.width = `${geom.width}px`;
+      el.style.height = `${geom.height}px`;
+      el.style.setProperty('--tx', `${geom.left}px`);
+      el.style.transform = `translate3d(${geom.left}px, 0, 0)`;
+    }
+    el.style.opacity = game.inFlightIds.has(tile.id) ? '0' : '1';
   }
 }
 
@@ -853,10 +859,13 @@ function updateDangerUI() {
 }
 
 // ============================================================================
-// GPU Parabolic Flight & Bounded Particle Juice (Zero DOM Pile-up)
+// GPU Parabolic Flight & Bounded Particle Juice (iOS WKWebView Bulletproof!)
 // ============================================================================
 function launchFlightClone(modelId, fromRect, toRect, durationMs = 165, onDone) {
   const epoch = game.runEpoch;
+  let settled = false;
+  let fallbackTimer = null;
+
   const clone = document.createElement('div');
   clone.className = 'flight-tile';
   clone.style.left = `${fromRect.left}px`;
@@ -866,34 +875,48 @@ function launchFlightClone(modelId, fromRect, toRect, durationMs = 165, onDone) 
   clone.innerHTML = buildTileInnerHtml(modelId);
   els.flightLayer.appendChild(clone);
 
-  const dx = toRect.left - fromRect.left;
-  const dy = toRect.top - fromRect.top;
-  const scaleX = toRect.width / Math.max(1, fromRect.width);
-  const scaleY = toRect.height / Math.max(1, fromRect.height);
-
-  const anim = clone.animate(
-    [
-      { transform: 'translate3d(0px, 0px, 0) scale(1)', offset: 0 },
-      { transform: `translate3d(${dx * 0.5}px, ${dy * 0.42 - 20}px, 0) scale(1.05)`, offset: 0.45 },
-      { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scaleX}, ${scaleY})`, offset: 1 },
-    ],
-    {
-      duration: durationMs,
-      easing: 'cubic-bezier(0.22, 0.9, 0.28, 1.04)',
-      fill: 'forwards',
-    }
-  );
-
   const finish = () => {
+    if (settled) return;
+    settled = true;
+    if (fallbackTimer) {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+    }
     clone.remove();
     if (epoch === game.runEpoch && onDone) onDone();
   };
-  anim.onfinish = finish;
-  anim.oncancel = () => clone.remove();
+
+  // Hard timer guard: NEVER rely solely on Web Animations onfinish on iOS WKWebView
+  fallbackTimer = setTimeout(finish, durationMs + 45);
+
+  try {
+    const dx = toRect.left - fromRect.left;
+    const dy = toRect.top - fromRect.top;
+    const scaleX = toRect.width / Math.max(1, fromRect.width);
+    const scaleY = toRect.height / Math.max(1, fromRect.height);
+
+    const anim = clone.animate(
+      [
+        { transform: 'translate3d(0px, 0px, 0) scale(1)', offset: 0 },
+        { transform: `translate3d(${dx * 0.5}px, ${dy * 0.42 - 20}px, 0) scale(1.05)`, offset: 0.45 },
+        { transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scaleX}, ${scaleY})`, offset: 1 },
+      ],
+      {
+        duration: durationMs,
+        easing: 'cubic-bezier(0.22, 0.9, 0.28, 1.04)',
+        fill: 'forwards',
+      }
+    );
+    anim.onfinish = finish;
+    // If iOS WKWebView cancels the animation mid-flight, finish() MUST still settle
+    // (runEpoch guard safely suppresses callbacks on stage restart/home switch!)
+    anim.oncancel = finish;
+  } catch {
+    finish();
+  }
 }
 
 function spawnMatchParticles(cx, cy, color) {
-  // Keep particle count lean (7 dots) and auto-clean strictly
   const frag = document.createDocumentFragment();
   const dots = [];
   for (let i = 0; i < 7; i++) {
@@ -921,7 +944,6 @@ function spawnAiQuip(modelId, combo) {
   const list = appState.lang === 'zh' ? model.quipsZh : model.quipsEn;
   const text = list[Math.floor(Math.random() * list.length)];
 
-  // Cap live floating FX nodes to max 4 so rapid combos never clutter DOM
   while (els.fxLayer.childElementCount >= 4) {
     els.fxLayer.firstElementChild.remove();
   }
@@ -943,7 +965,7 @@ function spawnAiQuip(modelId, combo) {
 }
 
 // ============================================================================
-// Core Tile Tap & Match-3 Resolution (Zero-Reflow, Epoch-Safe)
+// Core Tile Tap & Match-3 Resolution (Zero-Reflow, Epoch-Safe, iOS-Proof)
 // ============================================================================
 function handleTileTap(tile, sourceEl) {
   if (!game.active || game.locked) return;
@@ -1000,8 +1022,11 @@ function handleTileTap(tile, sourceEl) {
     renderDockTiles();
   }
 
-  renderTrayTiles(tile.id);
-  const destGeom = getSlotGeometry(insertIdx);
+  // Compute exact slot index for destination flight target
+  game.inFlightIds.add(tile.id);
+  renderTrayTiles();
+  const destSlotIdx = Math.min(insertIdx, 6);
+  const destGeom = getSlotGeometry(destSlotIdx);
   const destRect = {
     left: destGeom.absLeft,
     top: destGeom.absTop,
@@ -1025,6 +1050,7 @@ function handleTileTap(tile, sourceEl) {
   }
 
   launchFlightClone(tile.modelId, fromRect, destRect, 165, () => {
+    game.inFlightIds.delete(tile.id);
     const trayNode = game.trayElMap.get(tile.id);
     if (trayNode) trayNode.style.opacity = '1';
 
@@ -1034,6 +1060,32 @@ function handleTileTap(tile, sourceEl) {
       handleTrayOverflow();
     }
   });
+}
+
+function sweepAnyMissedTriples() {
+  // Defense-in-depth: guarantee 3 identical non-pending tiles can NEVER sit unmatched in tray
+  const byModel = new Map();
+  for (let i = 0; i < game.tray.length; i++) {
+    const item = game.tray[i];
+    if (item.pendingClear) continue;
+    let arr = byModel.get(item.modelId);
+    if (!arr) {
+      arr = [];
+      byModel.set(item.modelId, arr);
+    }
+    arr.push(item);
+  }
+  for (const [mid, arr] of byModel.entries()) {
+    if (arr.length >= 3) {
+      const triple = arr.slice(0, 3);
+      triple.forEach((m) => {
+        m.pendingClear = true;
+        game.inFlightIds.delete(m.id);
+      });
+      game.remainingCount -= 3;
+      resolveTripleMatch(triple, mid, getSlotGeometry(0));
+    }
+  }
 }
 
 function resolveTripleMatch(group, modelId, destGeom) {
@@ -1053,8 +1105,12 @@ function resolveTripleMatch(group, modelId, destGeom) {
   spawnAiQuip(modelId, game.combo);
 
   for (let i = 0; i < group.length; i++) {
+    game.inFlightIds.delete(group[i].id);
     const el = game.trayElMap.get(group[i].id);
-    if (el) el.classList.add('matching');
+    if (el) {
+      el.style.opacity = '1';
+      el.classList.add('matching');
+    }
   }
 
   setTimeout(() => {
@@ -1069,6 +1125,8 @@ function resolveTripleMatch(group, modelId, destGeom) {
     updateGameHud();
     updateToolsUI();
     updateDangerUI();
+
+    sweepAnyMissedTriples();
 
     if (game.remainingCount <= 0 && game.active) {
       handleStageClear();
@@ -1100,6 +1158,7 @@ function useToolOut(isRevive = false) {
   const moveIds = new Set(toMove.map((x) => x.id));
 
   const startRects = toMove.map((tile) => {
+    game.inFlightIds.delete(tile.id);
     const el = game.trayElMap.get(tile.id);
     return el ? el.getBoundingClientRect() : null;
   });
@@ -1148,6 +1207,7 @@ function useToolUndo() {
 
   const entry = game.history.splice(targetIdx, 1)[0];
   const tile = entry.tile;
+  game.inFlightIds.delete(tile.id);
   const trayEl = game.trayElMap.get(tile.id);
   const fromRect = trayEl ? trayEl.getBoundingClientRect() : null;
 

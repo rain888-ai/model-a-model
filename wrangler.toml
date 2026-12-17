@@ -1,0 +1,9 @@
+name = "model-a-model"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "."
+
+# Uncomment and fill in your Cloudflare D1 database_id to enable global live sync:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "model-a-model-db"
+# database_id = "YOUR_D1_DATABASE_ID"

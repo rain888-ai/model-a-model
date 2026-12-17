@@ -8,8 +8,8 @@
 //  - 30-day automatic offline pending queue & batch retry on reconnect/refresh
 // ============================================================================
 
-import { FACTIONS } from './models.js?v=3';
-import { getBeijingDateKey, hashString, mulberry32 } from './levels.js?v=3';
+import { FACTIONS } from './models.js?v=4';
+import { getBeijingDateKey, hashString, mulberry32 } from './levels.js?v=4';
 
 export const STAGE2_TOTAL_TILES = 168;
 

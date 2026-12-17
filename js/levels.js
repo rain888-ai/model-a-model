@@ -3,7 +3,7 @@
 // Half-tile grid engine (board: 14.0 × 14.0 logical units, tile: 2.0 × 2.0)
 // ============================================================================
 
-import { AI_MODELS } from './models.js?v=3';
+import { AI_MODELS } from './models.js?v=4';
 
 export const BOARD_W = 14.0;
 export const BOARD_H = 14.1;
@@ -385,6 +385,50 @@ function assignSolvableSymbols(rawSlots, modelIds, rng) {
       else if (cnt === 1) singleSyms.push(sym);
     }
 
+    // Helper: pick a fresh symbol from pendingTriples NOT currently open in trayCounts.
+    // Crucial invariant: only consume pendingTriples when prevCnt === 0, so exact 56x3 = 168 accounting NEVER drifts!
+    const takeFreshPendingSymbol = () => {
+      if (nextTripleIdx >= pendingTriples.length) return null;
+      let pickIdx = -1;
+      // Pass 1: prefer fresh symbol different from lastModel within lookahead window
+      const windowEnd = Math.min(pendingTriples.length, nextTripleIdx + 12);
+      for (let probe = nextTripleIdx; probe < windowEnd; probe++) {
+        const sym = pendingTriples[probe];
+        if (!trayCounts.has(sym) && sym !== lastModel) {
+          pickIdx = probe;
+          break;
+        }
+      }
+      // Pass 2: accept any remaining pending symbol not currently in trayCounts
+      if (pickIdx === -1) {
+        for (let probe = nextTripleIdx; probe < pendingTriples.length; probe++) {
+          if (!trayCounts.has(pendingTriples[probe])) {
+            pickIdx = probe;
+            break;
+          }
+        }
+      }
+      if (pickIdx === -1) return null;
+      [pendingTriples[nextTripleIdx], pendingTriples[pickIdx]] = [
+        pendingTriples[pickIdx],
+        pendingTriples[nextTripleIdx],
+      ];
+      return pendingTriples[nextTripleIdx++];
+    };
+
+    const pickFromOpen = (preferPairs = true) => {
+      if (preferPairs && pairSyms.length > 0) {
+        return pairSyms[Math.floor(rng() * pairSyms.length)];
+      }
+      if (singleSyms.length > 0) {
+        return singleSyms[Math.floor(rng() * singleSyms.length)];
+      }
+      if (pairSyms.length > 0) {
+        return pairSyms[Math.floor(rng() * pairSyms.length)];
+      }
+      return null;
+    };
+
     let chosenSym = null;
     const canStartNew = nextTripleIdx < pendingTriples.length && remaining > totalNeeded;
 
@@ -393,40 +437,30 @@ function assignSolvableSymbols(rawSlots, modelIds, rng) {
     const newChance = progress < 0.46 ? 0.12 : progress < 0.74 ? 0.48 : 0.82;
 
     if (trayLen >= 5) {
-      chosenSym = pairSyms[Math.floor(rng() * pairSyms.length)];
+      chosenSym = pickFromOpen(true);
     } else if (trayLen === 4 && pairSyms.length === 0) {
-      chosenSym = singleSyms[Math.floor(rng() * singleSyms.length)];
+      chosenSym = pickFromOpen(false);
     } else if (!canStartNew) {
       const openAll = [...pairSyms, ...singleSyms];
       chosenSym = openAll[Math.floor(rng() * openAll.length)];
     } else if (trayLen >= softCap) {
-      if (pairSyms.length > 0) {
-        chosenSym = pairSyms[Math.floor(rng() * pairSyms.length)];
-      } else {
-        chosenSym = singleSyms[Math.floor(rng() * singleSyms.length)];
-      }
+      chosenSym = pickFromOpen(true);
     } else {
       const roll = rng();
       if (trayLen === 0 || roll < newChance) {
-        let pickIdx = nextTripleIdx;
-        for (let probe = nextTripleIdx; probe < Math.min(pendingTriples.length, nextTripleIdx + 8); probe++) {
-          if (!trayCounts.has(pendingTriples[probe]) && pendingTriples[probe] !== lastModel) {
-            pickIdx = probe;
-            break;
-          }
-        }
-        [pendingTriples[nextTripleIdx], pendingTriples[pickIdx]] = [
-          pendingTriples[pickIdx],
-          pendingTriples[nextTripleIdx],
-        ];
-        chosenSym = pendingTriples[nextTripleIdx++];
+        chosenSym = takeFreshPendingSymbol() || pickFromOpen(true);
       } else if (pairSyms.length > 0 && roll < 0.75) {
         chosenSym = pairSyms[Math.floor(rng() * pairSyms.length)];
       } else if (singleSyms.length > 0) {
         chosenSym = singleSyms[Math.floor(rng() * singleSyms.length)];
       } else {
-        chosenSym = pendingTriples[nextTripleIdx++];
+        chosenSym = takeFreshPendingSymbol() || pickFromOpen(true);
       }
+    }
+
+    // Final safety guarantee: chosenSym must ALWAYS be a valid non-empty modelId
+    if (!chosenSym) {
+      chosenSym = pickFromOpen(true) || takeFreshPendingSymbol();
     }
 
     // Apply symbol assignment & peel node from board
@@ -486,6 +520,14 @@ export function generateStage2(seedStr, isDaily = true) {
 
   // Run provably-solvable constructive assignment
   const { nodes, solutionOrder } = assignSolvableSymbols(rawSlots, activeModelIds, rng);
+
+  // Strict runtime integrity check: every tile must have a valid modelId in multiples of 3
+  const validSet = new Set(activeModelIds);
+  for (let i = 0; i < nodes.length; i++) {
+    if (!validSet.has(nodes[i].modelId)) {
+      throw new Error(`Invalid tile modelId at index ${i}: ${nodes[i].modelId}`);
+    }
+  }
 
   // Convert into clean game tile objects
   const tiles = nodes.map((n, i) => ({

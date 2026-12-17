@@ -9,7 +9,7 @@
 //  - Eager img.decode() bitmap warmup (zero first-frame hitch)
 // ============================================================================
 
-import { AI_MODELS, MODEL_BY_ID, FACTIONS, I18N, renderLogoHtml, loadModelLogoImage } from './models.js?v=3';
+import { AI_MODELS, MODEL_BY_ID, FACTIONS, I18N, renderLogoHtml, loadModelLogoImage } from './models.js?v=4';
 import {
   BOARD_W,
   BOARD_H,
@@ -19,8 +19,8 @@ import {
   generateStage1,
   generateStage2,
   shuffleInPlace,
-} from './levels.js?v=3';
-import { sound } from './audio.js?v=3';
+} from './levels.js?v=4';
+import { sound } from './audio.js?v=4';
 import {
   STAGE2_TOTAL_TILES,
   LeaderboardClient,
@@ -29,8 +29,8 @@ import {
   sanitizeNicknameClient,
   formatSyncClock,
   computeRunScore,
-} from './leaderboard.js?v=3';
-import { generateSharePoster } from './poster.js?v=3';
+} from './leaderboard.js?v=4';
+import { generateSharePoster } from './poster.js?v=4';
 
 // ============================================================================
 // App, Leaderboard & Game State

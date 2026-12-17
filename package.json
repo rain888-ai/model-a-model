@@ -1,0 +1,14 @@
+{
+  "name": "model-a-model",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "《模了个型 · MODEL A MODEL》Live Global Leaderboard & Game Server (Cloud Run + Firestore)",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "firebase-admin": "^13.2.0"
+  }
+}

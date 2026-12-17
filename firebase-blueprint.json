@@ -1,0 +1,106 @@
+{
+  "entities": {
+    "Player": {
+      "title": "Player",
+      "description": "Server-managed player identity bound to browser clientId with Play-First Claim-Later nickname.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]{8,64}$" },
+        "nickname": { "type": "string", "maxLength": 14 },
+        "factionId": { "type": "string", "maxLength": 16 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["clientId", "nickname", "factionId", "updatedAt"]
+    },
+    "RunSession": {
+      "title": "RunSession",
+      "description": "Server-issued anti-tamper Stage 2 session token record.",
+      "type": "object",
+      "properties": {
+        "runId": { "type": "string", "maxLength": 64 },
+        "clientId": { "type": "string", "maxLength": 64 },
+        "startedAt": { "type": "number" },
+        "dateKey": { "type": "string", "maxLength": 10 },
+        "isDaily": { "type": "boolean" },
+        "status": { "type": "string", "maxLength": 16 }
+      },
+      "required": ["runId", "clientId", "startedAt", "dateKey", "status"]
+    },
+    "ScoreAll": {
+      "title": "ScoreAll",
+      "description": "Player's all-time personal best Stage 2 leaderboard record.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string", "maxLength": 64 },
+        "nickname": { "type": "string", "maxLength": 14 },
+        "claimed": { "type": "boolean" },
+        "factionId": { "type": "string", "maxLength": 16 },
+        "score": { "type": "number" },
+        "won": { "type": "boolean" },
+        "clearedTiles": { "type": "number" },
+        "leftTiles": { "type": "number" },
+        "timeSec": { "type": "number" },
+        "propsUsed": { "type": "number" },
+        "reviveUsed": { "type": "boolean" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["clientId", "claimed", "factionId", "score", "won", "clearedTiles", "leftTiles", "timeSec", "updatedAt"]
+    },
+    "ScoreDaily": {
+      "title": "ScoreDaily",
+      "description": "Player's daily personal best Stage 2 leaderboard record keyed by Beijing date (UTC+8).",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string", "maxLength": 10 },
+        "clientId": { "type": "string", "maxLength": 64 },
+        "nickname": { "type": "string", "maxLength": 14 },
+        "claimed": { "type": "boolean" },
+        "factionId": { "type": "string", "maxLength": 16 },
+        "score": { "type": "number" },
+        "won": { "type": "boolean" },
+        "clearedTiles": { "type": "number" },
+        "leftTiles": { "type": "number" },
+        "timeSec": { "type": "number" },
+        "propsUsed": { "type": "number" },
+        "reviveUsed": { "type": "boolean" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["dateKey", "clientId", "claimed", "factionId", "score", "won", "clearedTiles", "leftTiles", "timeSec", "updatedAt"]
+    },
+    "DailyStats": {
+      "title": "DailyStats",
+      "description": "Daily global attempts, clears, and 8-AI-faction clear tally keyed by Beijing date.",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string", "maxLength": 10 },
+        "attempts": { "type": "number" },
+        "clears": { "type": "number" },
+        "factions": { "type": "object" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["dateKey", "attempts", "clears"]
+    }
+  },
+  "firestore": {
+    "/players/{clientId}": {
+      "schema": "Player",
+      "description": "Server-managed player nickname & faction records (Admin SDK only)"
+    },
+    "/run_sessions/{runId}": {
+      "schema": "RunSession",
+      "description": "Server-managed anti-tamper run sessions (Admin SDK only)"
+    },
+    "/scores_all/{clientId}": {
+      "schema": "ScoreAll",
+      "description": "All-time personal best leaderboard entries (Admin SDK only)"
+    },
+    "/scores_daily/{docId}": {
+      "schema": "ScoreDaily",
+      "description": "Daily Beijing-date personal best leaderboard entries (Admin SDK only)"
+    },
+    "/daily_stats/{dateKey}": {
+      "schema": "DailyStats",
+      "description": "Daily global clear rate & 8-faction standings (Admin SDK only)"
+    }
+  }
+}

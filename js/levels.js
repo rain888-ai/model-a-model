@@ -3,7 +3,7 @@
 // Half-tile grid engine (board: 14.0 × 14.0 logical units, tile: 2.0 × 2.0)
 // ============================================================================
 
-import { AI_MODELS } from './models.js?v=4';
+import { AI_MODELS } from './models.js?v=5';
 
 export const BOARD_W = 14.0;
 export const BOARD_H = 14.1;

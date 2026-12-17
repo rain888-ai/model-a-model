@@ -539,6 +539,11 @@
     </div>
   </main>
 
-  <script type="module" src="./js/game.js?v=4"></script>
+  <script>
+    if (location.hostname.endsWith('.github.io')) {
+      window.MODEL_A_MODEL_API_BASE = 'https://model-a-model-662767115249.us-east1.run.app/api';
+    }
+  </script>
+  <script type="module" src="./js/game.js?v=5"></script>
 </body>
 </html>

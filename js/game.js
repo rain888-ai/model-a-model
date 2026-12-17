@@ -9,7 +9,7 @@
 //  - Eager img.decode() bitmap warmup (zero first-frame hitch)
 // ============================================================================
 
-import { AI_MODELS, MODEL_BY_ID, FACTIONS, I18N, renderLogoHtml, loadModelLogoImage } from './models.js?v=4';
+import { AI_MODELS, MODEL_BY_ID, FACTIONS, I18N, renderLogoHtml, loadModelLogoImage } from './models.js?v=5';
 import {
   BOARD_W,
   BOARD_H,
@@ -19,8 +19,8 @@ import {
   generateStage1,
   generateStage2,
   shuffleInPlace,
-} from './levels.js?v=4';
-import { sound } from './audio.js?v=4';
+} from './levels.js?v=5';
+import { sound } from './audio.js?v=5';
 import {
   STAGE2_TOTAL_TILES,
   LeaderboardClient,
@@ -29,8 +29,8 @@ import {
   sanitizeNicknameClient,
   formatSyncClock,
   computeRunScore,
-} from './leaderboard.js?v=4';
-import { generateSharePoster } from './poster.js?v=4';
+} from './leaderboard.js?v=5';
+import { generateSharePoster } from './poster.js?v=5';
 
 // ============================================================================
 // App, Leaderboard & Game State
@@ -428,7 +428,7 @@ function updateRankSyncPill(mode) {
 async function refreshLeaderboardData() {
   renderHomeSummary();
   if (!els.modalRank.hidden) renderRankList();
-  await lb.syncAllAndFlush(profile.nickname, profile.factionId);
+  await lb.syncAllAndFlush(profile.nickname, profile.factionId, profile);
   renderHomeSummary();
   if (!els.modalRank.hidden) renderRankList();
 }
@@ -598,8 +598,8 @@ function renderRankList() {
       : `Cached snapshot (${formatSyncClock(view.serverTime)}) · Auto-syncs when online${pendingNote}`;
   } else {
     els.rankSyncFoot.textContent = isZh
-      ? `同分并列 · 每日 00:00 (北京时间) 重置 · 绑定 Cloudflare Pages + D1 自动激活全服实时同步${pendingNote}`
-      : `Tied ranks · Daily reset 00:00 UTC+8 · Deploy on Cloudflare Pages + D1 for live global sync${pendingNote}`;
+      ? `同分并列 · 每日 00:00 (北京时间) 重置今日榜${pendingNote}`
+      : `Tied ranks · Daily reset 00:00 UTC+8${pendingNote}`;
   }
 }
 

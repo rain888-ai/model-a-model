@@ -1,0 +1,42 @@
+rules_version = '2';
+
+// Assumed Data Model (all collections are exclusively managed server-side via Cloud Run firebase-admin SDK):
+// - Collection players/{clientId}: clientId (string <= 64), nickname (string <= 14), factionId (string <= 16), updatedAt (number)
+// - Collection run_sessions/{runId}: runId (string <= 64), clientId (string <= 64), startedAt (number), dateKey (string <= 10), isDaily (bool), status (string <= 16)
+// - Collection scores_all/{clientId}: clientId (string <= 64), nickname (string <= 14), claimed (bool), factionId (string <= 16), score (number), won (bool), clearedTiles (number), leftTiles (number), timeSec (number), propsUsed (number), reviveUsed (bool), updatedAt (number)
+// - Collection scores_daily/{docId}: dateKey (string <= 10), clientId (string <= 64), nickname (string <= 14), claimed (bool), factionId (string <= 16), score (number), won (bool), clearedTiles (number), leftTiles (number), timeSec (number), propsUsed (number), reviveUsed (bool), updatedAt (number)
+// - Collection daily_stats/{dateKey}: dateKey (string <= 10), attempts (number), clears (number), factions (map), updatedAt (number)
+//
+// Access Matrix:
+// - All collections (players, run_sessions, scores_all, scores_daily, daily_stats):
+//   Client SDK get/list/create/update/delete: DENIED (server only via firebase-admin in server.js).
+//   Browser clients communicate solely with the Cloud Run HTTPS API (/api/leaderboard, /api/run/start, /api/run/submit, /api/profile)
+//   which enforces HMAC session verification, anti-tamper plausibility checks, authoritative scoring, and input sanitization.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /players/{clientId} {
+      allow read, write: if false;
+    }
+
+    match /run_sessions/{runId} {
+      allow read, write: if false;
+    }
+
+    match /scores_all/{clientId} {
+      allow read, write: if false;
+    }
+
+    match /scores_daily/{docId} {
+      allow read, write: if false;
+    }
+
+    match /daily_stats/{dateKey} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

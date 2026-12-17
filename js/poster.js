@@ -3,7 +3,7 @@
 // Renders either a Victory Brag Poster or a Viral OOM Tragedy-Tray Poster!
 // ============================================================================
 
-import { MODEL_BY_ID, loadModelLogoImage } from './models.js?v=4';
+import { MODEL_BY_ID, loadModelLogoImage } from './models.js?v=5';
 
 function roundRectPath(ctx, x, y, w, h, r) {
   ctx.beginPath();

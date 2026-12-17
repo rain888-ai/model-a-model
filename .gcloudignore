@@ -1,0 +1,15 @@
+.git/
+.gitignore
+.env
+.env.*
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/.cache/
+.cache/
+server/
+wrangler.toml
+schema.sql
+DEPLOY_LEADERBOARD.md
+README.md

@@ -8,8 +8,8 @@
 //  - 30-day automatic offline pending queue & batch retry on reconnect/refresh
 // ============================================================================
 
-import { FACTIONS } from './models.js?v=4';
-import { getBeijingDateKey, hashString, mulberry32 } from './levels.js?v=4';
+import { FACTIONS } from './models.js?v=5';
+import { getBeijingDateKey, hashString, mulberry32 } from './levels.js?v=5';
 
 export const STAGE2_TOTAL_TILES = 168;
 
@@ -456,9 +456,76 @@ export class LeaderboardClient {
     }
   }
 
-  async syncAllAndFlush(nickname = '', factionId = 'gemini') {
+  async syncAllAndFlush(nickname = '', factionId = 'gemini', profile = null) {
     await this.flushPendingQueue(nickname, factionId);
     await Promise.all([this.refreshBoard('daily'), this.refreshBoard('all')]);
+    if (profile && this.status === 'live') {
+      await this.backSyncLocalBestIfNeeded(profile);
+    }
+  }
+
+  async backSyncLocalBestIfNeeded(profile) {
+    if (!this.apiBase || !profile) return;
+    const today = getBeijingDateKey();
+    const candidates = [];
+    const dailyRun = profile.dailyBest?.[today];
+    if (dailyRun && dailyRun.score > 0 && !dailyRun.syncedToCloud) {
+      candidates.push({ run: dailyRun, remoteMe: this.cache.daily?.me || null });
+    }
+    const allRun = profile.bestRun;
+    if (
+      allRun &&
+      allRun.score > 0 &&
+      !allRun.syncedToCloud &&
+      (!dailyRun || allRun.dateKey !== today || allRun.score > dailyRun.score)
+    ) {
+      candidates.push({ run: allRun, remoteMe: this.cache.all?.me || null });
+    }
+    if (!candidates.length) return;
+
+    let syncedAny = false;
+    for (const { run, remoteMe } of candidates) {
+      if (remoteMe && Number(remoteMe.score || 0) >= Number(run.score || 0)) {
+        run.syncedToCloud = true;
+        saveProfile(profile);
+        continue;
+      }
+      const timeSec = Math.max(1, Math.round(run.timeSec || 1));
+      const runEndTs = Number(run.ts || Date.now());
+      const payload = {
+        clientId: this.clientId,
+        nickname: sanitizeNicknameClient(profile.nickname || run.nickname || ''),
+        factionId: run.factionId || profile.factionId || 'gemini',
+        startedAtClient: runEndTs - timeSec * 1000,
+        isDaily: run.isDaily !== false,
+        won: Boolean(run.won),
+        totalTiles: STAGE2_TOTAL_TILES,
+        clearedTiles: Number(run.clearedTiles ?? (run.won ? STAGE2_TOTAL_TILES : 0)),
+        leftTiles: Number(run.leftTiles ?? (run.won ? 0 : STAGE2_TOTAL_TILES)),
+        timeSec,
+        propsUsed: Number(run.propsUsed || 0),
+        reviveUsed: Boolean(run.reviveUsed),
+        checkpoints: [],
+      };
+      try {
+        const { httpOk, status, data } = await this.fetchJson(
+          '/run/submit',
+          { method: 'POST', body: JSON.stringify(payload) },
+          4500
+        );
+        if ((httpOk && data && data.ok) || status === 422 || status === 409 || status === 400) {
+          run.syncedToCloud = true;
+          saveProfile(profile);
+          if (httpOk && data && data.ok) syncedAny = true;
+        }
+      } catch {
+        break;
+      }
+    }
+
+    if (syncedAny) {
+      await Promise.all([this.refreshBoard('daily'), this.refreshBoard('all')]);
+    }
   }
 
   async startRunSession(isDaily = true) {
@@ -794,12 +861,12 @@ export class LeaderboardClient {
 
     const t = tab === 'all' ? 'all' : 'daily';
     const remote = this.cache[t];
-    const remoteFresh = remote && Array.isArray(remote.rows) && (t === 'all' || remote.dateKey === dateKey);
+    const remoteFresh = Boolean(remote && Array.isArray(remote.rows) && (t === 'all' || remote.dateKey === dateKey));
     const myBest = t === 'daily' ? profile.dailyBest?.[dateKey] || null : profile.bestRun || null;
     const claimed = Boolean(profile.nickname);
 
     // If authoritative remote board is already in sync with local best & claimed nickname, return directly
-    if (remoteFresh && remote.rows.length > 0) {
+    if (remoteFresh) {
       const remoteHasMe = Boolean(remote.me);
       const remoteSyncedWithLocal =
         !myBest ||
@@ -814,14 +881,14 @@ export class LeaderboardClient {
           dateKey: remote.dateKey || dateKey,
           rows: remote.rows,
           me: remote.me || null,
-          totalPlayers: remote.totalPlayers || remote.rows.length,
+          totalPlayers: remote.totalPlayers ?? remote.rows.length,
           serverTime: remote.serverTime || this.lastSyncAt,
         };
       }
     }
 
-    // Build merged board (either from cached remote rows when offline/pending, or deterministic baseline)
-    const usingRemoteBase = Boolean(remoteFresh && remote.rows.length > 0);
+    // Build merged board (real remote rows when connected/cached, or offline baseline only when no server cache exists)
+    const usingRemoteBase = remoteFresh;
     const base = (
       usingRemoteBase
         ? remote.rows.filter((r) => !r.isMe)
